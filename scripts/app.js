@@ -8,11 +8,11 @@
  * (campaign.js), whose picker switches every scene that has a state of that name.
  */
 
-import { PARTS, SCENE_BUCKET, t, esc } from "./constants.js";
+import { MODULE_ID, PARTS, SCENE_BUCKET, t, esc } from "./constants.js";
 import { applyState, deleteState, getBuckets, getCurrent, getStates, moveState, renameState, saveState } from "./states.js";
 import { getLevelDarkness, setLevelDarkness } from "./darkness.js";
 import { SeeThroughPainter, hasMask } from "./seethrough.js";
-import { calendarSources, deleteGroup, getGroups, saveGroup, setActive } from "./campaign.js";
+import { calendarSources, deleteGroup, getGroups, resolveChoice, same, saveGroup, sceneDimensions, setActive } from "./campaign.js";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 
@@ -36,6 +36,7 @@ export class SceneStatesApp extends ApplicationV2 {
       up: SceneStatesApp.#onUp,
       down: SceneStatesApp.#onDown,
       paint: SceneStatesApp.#onPaint,
+      renameVariant: SceneStatesApp.#onRenameVariant,
       addGroup: SceneStatesApp.#onEditGroup,
       editGroup: SceneStatesApp.#onEditGroup,
       deleteGroup: SceneStatesApp.#onDeleteGroup
@@ -85,6 +86,11 @@ export class SceneStatesApp extends ApplicationV2 {
       .concat(levels.map(l => `<option value="${l.id}" ${this.target === l.id ? "selected" : ""}>${esc(l.name)}</option>`))
       .join("");
 
+    // Pickers: one drop-down for the variant (Repaired, Fireball...) and one per campaign group the state names use
+    // (Season, Time of day). Shown when the names use at least one campaign group; the full list folds away below.
+    const dims = sceneDimensions(scene);
+    const picker = dims.groups.length ? this.#pickerHTML(dims, current, levels) : "";
+
     const rows = states.map((s, i) => {
       const showing = getBuckets(scene).filter(b => current[b] === s.id);
       const badges = multi ? showing.filter(b => b !== SCENE_BUCKET).map(b => `<span class="ss-badge">${esc(levelName(b))}</span>`).join("") : "";
@@ -129,15 +135,17 @@ export class SceneStatesApp extends ApplicationV2 {
         </button>
       </fieldset>` : "";
 
-    // Campaign groups: one picker each. Names this scene has no state for are marked.
+    // Campaign groups: one picker each. Values no state name here holds (whole or as a part, like the "Winter" in
+    // "Repaired Winter Night") are marked.
     const names = new Set(states.map(s => s.name.trim().toLowerCase()));
+    const has = (g, n) => names.has(n.trim().toLowerCase()) || dims.info.some(i => same(i.found.get(g.id), n));
     const groupRows = getGroups().map(g => {
       const opts = [`<option value="">${esc(t("Campaign.Off"))}</option>`].concat(g.states.map(n => {
-        const here = names.has(n.trim().toLowerCase());
+        const here = has(g, n);
         const label = here ? n : `${n} *`;
         return `<option value="${esc(n)}" ${g.active === n ? "selected" : ""}>${esc(label)}</option>`;
       })).join("");
-      const missing = g.active && !names.has(g.active.trim().toLowerCase());
+      const missing = g.active && !has(g, g.active);
       return `
         <div class="form-group ss-group" data-group-id="${g.id}">
           <label>${esc(g.name)}</label>
@@ -148,17 +156,23 @@ export class SceneStatesApp extends ApplicationV2 {
         ${g.follow ? `<p class="hint"><i class="fa-solid fa-calendar-days"></i> ${esc(t("Campaign.Following", { calendar: calendarSources()[g.follow] ?? g.follow }))}</p>` : ""}
         ${missing ? `<p class="hint">${esc(t("Campaign.Missing", { name: g.active }))}</p>` : ""}`;
     }).join("");
+    // Folded once set up, with its current values in the heading; open while there are no groups yet.
+    const allGroups = getGroups();
+    const summary = allGroups.map(g => g.active).filter(Boolean).join(", ");
     const campaign = `
-      <fieldset class="ss-campaign">
-        <legend>${esc(t("Campaign.Title"))}</legend>
+      <details class="ss-campaign" ${(this.campaignOpen || !allGroups.length) ? "open" : ""}>
+        <summary>${esc(t("Campaign.Title"))}${summary ? ` <span class="ss-campaign-now">${esc(summary)}</span>` : ""}</summary>
         ${groupRows}
         <p class="hint">${esc(t("Campaign.Hint"))}</p>
         <button type="button" data-action="addGroup"><i class="fa-solid fa-plus"></i> ${esc(t("Campaign.Add"))}</button>
-      </fieldset>`;
+      </details>`;
 
     return `
       ${multi ? `<div class="form-group ss-target"><label>${esc(t("ApplyTo"))}</label><select name="target">${options}</select></div>` : ""}
-      ${states.length ? `<ol class="ss-states">${rows}</ol>` : `<p class="ss-empty">${esc(t("NoStates"))}</p>`}
+      ${picker}
+      ${!states.length ? `<p class="ss-empty">${esc(t("NoStates"))}</p>`
+        : picker ? `<details class="ss-all" ${this.listOpen ? "open" : ""}><summary>${esc(t("Picker.All", { n: states.length }))}</summary><ol class="ss-states">${rows}</ol></details>`
+        : `<ol class="ss-states">${rows}</ol>`}
       <button type="button" class="ss-save" data-action="save"><i class="fa-solid fa-plus"></i> ${esc(t("SaveNew"))}</button>
       ${levelTools}
       ${campaign}`;
@@ -168,6 +182,11 @@ export class SceneStatesApp extends ApplicationV2 {
   _replaceHTML(result, content) {
     content.innerHTML = result;
     content.querySelector("[name=target]")?.addEventListener("change", e => { this.target = e.target.value; this.render(); });
+    content.querySelector(".ss-all")?.addEventListener("toggle", e => { this.listOpen = e.target.open; });
+    content.querySelector(".ss-campaign")?.addEventListener("toggle", e => { this.campaignOpen = e.target.open; });
+    for ( const select of content.querySelectorAll(".ss-picker select") ) {
+      select.addEventListener("change", () => this.#onPick(content));
+    }
     const own = content.querySelector("[name=ownDark]");
     const range = content.querySelector("[name=darkness]");
     const label = content.querySelector(".ss-dark-value");
@@ -194,6 +213,67 @@ export class SceneStatesApp extends ApplicationV2 {
     SceneStatesApp.instance = null;
   }
 
+  /* --- Pickers --- */
+
+  /** The state the picker starts from: the one the chosen level (or, on Whole scene, the first level) shows. */
+  #pickerBase(current, levels) {
+    const states = this.scene.getFlag(MODULE_ID, "states") ?? {};
+    const buckets = this.target === "all" ? [...levels.map(l => l.id), SCENE_BUCKET] : [this.target];
+    for ( const b of buckets ) if ( states[current[b]] ) return { id: current[b], ...states[current[b]] };
+    return null;
+  }
+
+  #pickerHTML(dims, current, levels) {
+    const base = this.#pickerBase(current, levels);
+    const baseInfo = dims.info.find(i => i.state.id === base?.id);
+    const extra = baseInfo?.extra ?? dims.variants[0]?.extra ?? "";
+    const label = this.scene.getFlag(MODULE_ID, "variantLabel") || t("Picker.Variant");
+    const variantOpts = dims.variants.map(v => `<option value="${esc(v.extra)}" ${v.extra === extra ? "selected" : ""}>${esc(v.label || t("Picker.Normal"))}</option>`).join("");
+    const bucket = this.target === "all" ? null : this.target;
+    const groupRows = dims.groups.map(g => {
+      // The values this variant has (for this level), in the group's own order.
+      const have = g.states.filter(v => dims.info.some(i => (i.extra === extra) && (!bucket || i.state.buckets?.[bucket])
+        && same(i.found.get(g.id), v)));
+      const chosen = baseInfo?.found.get(g.id) ?? g.active ?? have[0];
+      const opts = have.map(v => `<option value="${esc(v)}" ${same(v, chosen) ? "selected" : ""}>${esc(v)}</option>`).join("");
+      return `<div class="form-group"><label>${esc(g.name)}</label>
+        <select name="pick-group" data-group-id="${g.id}" ${have.length ? "" : "disabled"}>${opts || `<option value="">—</option>`}</select></div>`;
+    }).join("");
+    return `
+      <fieldset class="ss-picker">
+        <legend>${esc(t("Picker.Title"))}</legend>
+        <div class="form-group"><label>${esc(label)} <a data-action="renameVariant" data-tooltip="${esc(t("Picker.RenameVariant"))}"><i class="fa-solid fa-pen"></i></a></label>
+          <select name="pick-extra">${variantOpts}</select></div>
+        ${groupRows}
+        <p class="hint">${esc(t("Picker.Showing", { name: base?.name ?? "—" }))}</p>
+      </fieldset>`;
+  }
+
+  /** A picker changed: apply the state that best matches the picked variant and values. */
+  async #onPick(content) {
+    const dims = sceneDimensions(this.scene);
+    const choice = { extra: content.querySelector("[name=pick-extra]").value, values: {} };
+    for ( const s of content.querySelectorAll("[name=pick-group]") ) choice.values[s.dataset.groupId] = s.value;
+    const bucket = this.target === "all" ? null : this.target;
+    const state = resolveChoice(dims, choice, bucket);
+    if ( !state ) return ui.notifications.warn(t("Picker.None"));
+    for ( const s of content.querySelectorAll(".ss-picker select") ) s.disabled = true;
+    await applyState(this.scene, state.id, this.targetBuckets);
+    this.render();
+  }
+
+  /** Rename the variant picker for this scene ("Repair state" on Trollskull Manor). */
+  static async #onRenameVariant() {
+    const current = this.scene.getFlag(MODULE_ID, "variantLabel") || t("Picker.Variant");
+    const data = await DialogV2.input({
+      window: { title: t("Picker.RenameVariant") },
+      content: `<div class="form-group"><label>${esc(t("StateName"))}</label><input type="text" name="name" value="${esc(current)}" autofocus></div>`,
+      ok: { label: t("Save") }
+    });
+    if ( data?.name?.trim() ) await this.scene.setFlag(MODULE_ID, "variantLabel", data.name.trim());
+    this.render();
+  }
+
   /* --- Actions --- */
 
   static #stateId(target) {
@@ -213,9 +293,35 @@ export class SceneStatesApp extends ApplicationV2 {
     const lvl = this.target === "all" ? null : scene.levels.get(this.target);
     const checks = PARTS.map(p => `
       <label class="ss-check"><input type="checkbox" name="part-${p}" checked> <i class="${PART_ICONS[p]}"></i> ${esc(t(`Part.${p}`))}</label>`).join("");
+    // Name builder: the variant (free text, with the scene's variants offered) and one drop-down per campaign group.
+    // The name is put together from them ("Repaired" + "Winter" + "Night" = "Repaired Winter Night") and can still
+    // be typed over.
+    const dims = sceneDimensions(scene);
+    const groups = getGroups().filter(g => g.states.length);
+    const variantLabel = scene.getFlag(MODULE_ID, "variantLabel") || t("Picker.Variant");
+    const builder = groups.length ? `
+        <fieldset class="ss-builder"><legend>${esc(t("Picker.Build"))}</legend>
+          <div class="form-group"><label>${esc(variantLabel)}</label>
+            <input type="text" name="b-extra" list="ss-variants" placeholder="${esc(t("Picker.Normal"))}">
+            <datalist id="ss-variants">${dims.variants.filter(v => v.label).map(v => `<option value="${esc(v.label)}">`).join("")}</datalist></div>
+          ${groups.map(g => `<div class="form-group"><label>${esc(g.name)}</label>
+            <select name="b-group">${[`<option value="">${esc(t("Campaign.Off"))}</option>`]
+              .concat(g.states.map(v => `<option value="${esc(v)}" ${same(v, g.active) ? "selected" : ""}>${esc(v)}</option>`)).join("")}</select></div>`).join("")}
+        </fieldset>` : "";
     const data = await DialogV2.input({
       window: { title: t("SaveNew"), icon: "fa-solid fa-floppy-disk" },
-      content: `
+      render: (event, dialog) => {
+        const form = dialog.element.querySelector("form") ?? dialog.element;
+        const name = form.querySelector("[name=name]");
+        const build = () => {
+          const words = [form.querySelector("[name=b-extra]")?.value.trim()]
+            .concat([...form.querySelectorAll("[name=b-group]")].map(s => s.value));
+          name.value = words.filter(Boolean).join(" ");
+        };
+        for ( const el of form.querySelectorAll("[name=b-extra], [name=b-group]") ) el.addEventListener("input", build);
+        if ( groups.length ) build();
+      },
+      content: `${builder}
         <div class="form-group"><label>${esc(t("StateName"))}</label>
           <input type="text" name="name" placeholder="${esc(t("StateNamePlaceholder"))}" autofocus required></div>
         <fieldset><legend>${esc(t("Parts"))}</legend>${checks}</fieldset>

@@ -112,6 +112,16 @@
         "Name": "Show buttons in the Tiles controls",
         "Hint": "Scene States and Paint see-through buttons in the Tiles tools (GM only). The window can also be opened from a scene's right-click menu in the Scenes sidebar."
       }
+    },
+    "Picker": {
+      "Title": "Pick a state",
+      "Variant": "Variant",
+      "Normal": "(none)",
+      "RenameVariant": "Rename this picker for this scene (e.g. Repair state)",
+      "Showing": "Showing: {name}",
+      "All": "All states ({n})",
+      "None": "No state matches that choice.",
+      "Build": "Build the name"
     }
   }
 }

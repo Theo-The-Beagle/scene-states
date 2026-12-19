@@ -78,7 +78,7 @@ export async function setActive(groupIdOrName, stateName) {
 }
 
 /** Two state names match if they're the same apart from case and spaces at the ends. */
-function same(a, b) {
+export function same(a, b) {
   return String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
 }
 
@@ -92,7 +92,7 @@ function words(text) {
  * "Repaired Winter Day" -> { found: Map(Season -> "Winter", Time -> "Day"), extra: "repaired" }.
  * A value may be several words ("After dark"); longer values are looked for first.
  */
-function analyse(name, groups) {
+export function analyse(name, groups) {
   let rest = words(name);
   const found = new Map();
   const values = groups.flatMap(g => g.states.map(v => ({ g, v, w: words(v) })))
@@ -108,6 +108,55 @@ function analyse(name, groups) {
     }
   }
   return { found, extra: rest.join(" ") };
+}
+
+/* -------------------------------------------- */
+/*  Picking a state by its parts                */
+/* -------------------------------------------- */
+
+/**
+ * A scene's states split into their parts, for the window's pickers: the campaign groups its state names use
+ * (Season, Time of day) and its variants (the other words: "Repaired", "Disrepair Empty", "Fireball"; "" = none).
+ * @returns {{groups: object[], info: {state, found: Map, extra: string}[], variants: {extra: string, label: string}[]}}
+ */
+export function sceneDimensions(scene) {
+  const all = getGroups().filter(g => g.states.length);
+  const info = getStates(scene).map(state => ({ state, ...analyse(state.name, all) }));
+  const groups = all.filter(g => info.some(i => i.found.has(g.id)));
+  const variants = [];
+  for ( const i of info ) {
+    if ( variants.some(v => v.extra === i.extra) ) continue;
+    variants.push({ extra: i.extra, label: i.extra.replace(/\b\p{L}/gu, c => c.toUpperCase()) });
+  }
+  variants.sort((a, b) => (a.extra === "" ? -1 : b.extra === "" ? 1 : a.label.localeCompare(b.label)));
+  return { groups, info, variants };
+}
+
+/**
+ * The state that best matches a choice of variant and group values (for one bucket, if given): same variant, then
+ * +2 for each chosen value its name holds and -1 for each other value (so "Fireball Winter" is picked for Fireball +
+ * Winter + Night when there's no night version).
+ * @param {object} dims         From sceneDimensions.
+ * @param {{extra: string, values: Object<string, string>}} choice
+ * @param {string} [bucket]
+ */
+export function resolveChoice(dims, choice, bucket) {
+  let best = null;
+  let bestScore = -Infinity;
+  for ( const i of dims.info ) {
+    if ( i.extra !== choice.extra ) continue;
+    if ( bucket && !i.state.buckets?.[bucket] ) continue;
+    let score = 0;
+    for ( const g of dims.groups ) {
+      const value = i.found.get(g.id);
+      if ( value !== undefined ) score += same(value, choice.values[g.id]) ? 2 : -1;
+    }
+    if ( score > bestScore ) {
+      best = i.state;
+      bestScore = score;
+    }
+  }
+  return best;
 }
 
 /**

@@ -120,3 +120,19 @@ holes correctly, and players need nothing extra.
 | See-through image quality | 0.9 | WebP quality of the copies |
 | Show buttons in the Tiles controls | On | The two buttons in the Tiles tools |
 | Follow the campaign when a scene opens | On | Switch scenes to the campaign groups' states when a GM opens or activates them |
+
+## Picking a state by its parts
+
+When a scene's state names use your campaign groups (for example "Repaired Winter Night" with groups Season and
+Time of day), the window shows one drop-down per part instead of a long list:
+
+- **Variant**: the rest of the name ("Repaired", "Disrepair Empty", "Fireball"; "(none)" for the plain states).
+  Click the pen to rename this picker for the scene, e.g. "Repair state".
+- **Season**, **Time of day**: one per campaign group. Only values this variant has are offered; a variant without
+  one (Fireball has no night version) shows it greyed out.
+
+Changing any of them switches to the best match, for the whole scene or only the level chosen in "Apply to". The
+full list is still there, folded under "All states", and the Campaign box folds away with its current values shown.
+
+**Save current as new state** builds the name the same way: type the variant, pick the season and time, and the name
+is filled in ("Fireball" + "Winter" + "(not set)" = "Fireball Winter"). You can still type over it.
