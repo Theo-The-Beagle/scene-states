@@ -246,9 +246,18 @@ export async function syncCalendar() {
 /*  When scenes are opened                      */
 /* -------------------------------------------- */
 
-/** Hook: canvasReady. A GM opened a scene: bring it in line with the campaign (if the setting is on). */
+let lastScene = null;
+
+/**
+ * Hook: canvasReady. A GM opened a scene: bring it in line with the campaign (if the setting is on).
+ * Viewing another level of the same scene also redraws the canvas; that isn't "opening" it, so a state the GM
+ * picked by hand stays put.
+ */
 export function onCanvasReady(cnv) {
-  if ( !game.user.isGM || !setting("campaignOnOpen") ) return;
+  const id = cnv.scene?.id ?? null;
+  const opened = id !== lastScene;
+  lastScene = id;
+  if ( !opened || !game.user.isGM || !setting("campaignOnOpen") ) return;
   applyCampaign(cnv.scene);
 }
 
