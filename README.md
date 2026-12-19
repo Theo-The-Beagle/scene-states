@@ -48,6 +48,19 @@ game.modules.get("scene-states").api.getLevelDarkness(scene, levelId);          
 await game.modules.get("scene-states").api.setLevelDarkness(scene, levelId, 0.6); // null removes it
 ```
 
+## Campaign-wide states (seasons)
+
+Under **Campaign** in the Scene States window, press **Add campaign group** and give it a name and the state names
+in it, for example *Season*: `Spring, Summer, Autumn, Winter`. Then pick **Winter** in its drop-down:
+
+- the scene on screen (and the scene active for the players) switch to their *Winter* state straight away;
+- every other scene switches to its *Winter* state the next time a GM opens it or activates it.
+
+States are matched by name (any case), so call each scene's states the same. A level showing a state outside the
+group, such as *After the fireball*, is left alone until you switch it back to a season by hand. Scenes without a
+state of that name are left alone. A `*` in the drop-down marks a state the current scene doesn't have.
+You can have several groups (Season, Time of day...). Macro: `game.modules.get("scene-states").api.setCampaign("Season", "Winter")`.
+
 ## Darkness for one level
 
 Foundry keeps darkness for the whole scene. In the Scene States window, the chosen level has an **Own darkness** box and
@@ -89,3 +102,4 @@ holes correctly, and players need nothing extra.
 | Folder for see-through images | (empty) | Where the transparent copies go; empty = `worlds/<world>/scene-states` |
 | See-through image quality | 0.9 | WebP quality of the copies |
 | Show buttons in the Tiles controls | On | The two buttons in the Tiles tools |
+| Follow the campaign when a scene opens | On | Switch scenes to the campaign groups' states when a GM opens or activates them |

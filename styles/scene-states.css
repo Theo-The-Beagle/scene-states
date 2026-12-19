@@ -20,6 +20,10 @@
 .scene-states .ss-level-tools { display: flex; flex-direction: column; gap: 4px; }
 .scene-states .ss-level-tools .form-group { display: flex; align-items: center; gap: 6px; }
 .scene-states .ss-level-tools input[type=range] { flex: 1; }
+.scene-states .ss-campaign { display: flex; flex-direction: column; gap: 4px; }
+.scene-states .ss-group { display: flex; align-items: center; gap: 6px; }
+.scene-states .ss-group label { flex: 0 0 35%; font-weight: bold; }
+.scene-states .ss-group select { flex: 1; }
 .ss-check { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
 .ss-check i { width: 1.2em; text-align: center; }
 

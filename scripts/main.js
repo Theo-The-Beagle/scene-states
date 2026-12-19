@@ -6,6 +6,7 @@
  *   states.js     — saving and applying states (images, tiles, lights, walls, darkness)
  *   darkness.js   — a level's own darkness (a hidden Region with Foundry's "Adjust darkness level" behaviour)
  *   seethrough.js — painting see-through areas and baking the transparent copy of a level image
+ *   campaign.js   — campaign-wide states ("Season: Winter" switches every scene that has a Winter state)
  *   app.js        — the Scene States window
  */
 
@@ -14,6 +15,7 @@ import { SceneStatesApp, refreshApp } from "./app.js";
 import { SeeThroughPainter } from "./seethrough.js";
 import { getLevelDarkness, onRegionChanged, setLevelDarkness } from "./darkness.js";
 import { applyState, getStates, saveState } from "./states.js";
+import { getGroups, onCanvasReady, onSceneActivated, setActive } from "./campaign.js";
 
 /* -------------------------------------------- */
 /*  Settings                                    */
@@ -42,6 +44,16 @@ Hooks.once("init", () => {
     scope: "world", config: true, type: Boolean, default: true,
     onChange: () => ui.controls?.render({ reset: true })
   });
+  game.settings.register(MODULE_ID, "campaignOnOpen", {
+    name: "SCENESTATES.Settings.CampaignOnOpen.Name",
+    hint: "SCENESTATES.Settings.CampaignOnOpen.Hint",
+    scope: "world", config: true, type: Boolean, default: true
+  });
+  // The campaign groups themselves (edited in the Scene States window, not in Configure Settings).
+  game.settings.register(MODULE_ID, "campaign", {
+    scope: "world", config: false, type: Object, default: { groups: [] },
+    onChange: () => SceneStatesApp.instance?.render()
+  });
 
   // A small API for macros: game.modules.get("scene-states").api.apply("Winter")
   game.modules.get(MODULE_ID).api = {
@@ -62,7 +74,11 @@ Hooks.once("init", () => {
       if ( !state ) return ui.notifications.warn(t("State.NotFound", { name: nameOrId }));
       const ids = levels?.map(l => scene.levels.get(l)?.id ?? scene.levels.getName(l)?.id).filter(Boolean) ?? null;
       return applyState(scene, state.id, ids);
-    }
+    },
+    /** Campaign groups: [{ id, name, states: [...], active }]. */
+    campaign: () => getGroups(),
+    /** Set a campaign group's state by name, e.g. setCampaign("Season", "Winter"); null turns the group off. */
+    setCampaign: (group, stateName) => setActive(group, stateName)
   };
 });
 
@@ -98,6 +114,9 @@ Hooks.on("getSceneContextOptions", (app, options) => {
 /* -------------------------------------------- */
 /*  Keeping things up to date                   */
 /* -------------------------------------------- */
+
+Hooks.on("canvasReady", onCanvasReady);
+Hooks.on("updateScene", onSceneActivated);
 
 for ( const name of ["Region", "RegionBehavior"] ) {
   for ( const action of ["create", "update", "delete"] ) Hooks.on(`${action}${name}`, onRegionChanged);

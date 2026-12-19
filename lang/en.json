@@ -30,6 +30,25 @@
     "SceneDarknessHint": "This level uses the scene's darkness. Tick Own darkness to give it its own.",
     "PaintSeeThrough": "Paint see-through areas",
     "EditSeeThrough": "Edit see-through areas",
+    "Campaign": {
+      "Title": "Campaign",
+      "Hint": "Pick a state here to use it on every scene that has a state with that name: this scene now, other scenes when they're next opened. Levels switched to a state outside the group (such as After the fireball) are left alone. A * marks a state this scene doesn't have.",
+      "Off": "(not set)",
+      "Add": "Add campaign group",
+      "Edit": "Edit group",
+      "Delete": "Delete group",
+      "DeleteConfirm": "Delete the campaign group \"{name}\"? Scenes stay as they are.",
+      "GroupName": "Group name",
+      "GroupNamePlaceholder": "e.g. Season",
+      "States": "State names, separated by commas",
+      "StatesPlaceholder": "e.g. Spring, Summer, Autumn, Winter",
+      "StatesHint": "Use the same names as the states you save on each scene.",
+      "Unnamed": "Campaign group",
+      "Missing": "This scene has no state called \"{name}\".",
+      "NoGroup": "Scene States: no campaign group called \"{name}\".",
+      "NoState": "Scene States: the group \"{group}\" has no state called \"{name}\".",
+      "Applied": "{scene}: switched to {states} for the campaign."
+    },
     "Part": {
       "images": "Level images",
       "tiles": "Tiles",
@@ -77,6 +96,10 @@
       "BakeQuality": {
         "Name": "See-through image quality",
         "Hint": "WebP quality of the transparent copies (1 = best, bigger files)."
+      },
+      "CampaignOnOpen": {
+        "Name": "Follow the campaign when a scene opens",
+        "Hint": "When a GM opens a scene, or activates one for the players, switch it to the states picked under Campaign in the Scene States window (if it has states with those names). Turn off to only switch scenes by hand."
       },
       "ShowButton": {
         "Name": "Show buttons in the Tiles controls",

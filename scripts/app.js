@@ -4,13 +4,15 @@
  * Lists the scene's saved states as big buttons: one click applies a state. The "Apply to" picker at the top chooses
  * the whole scene or a single level (so the ground floor can be Winter while upstairs is After the fireball).
  * Each state row also has: save over it with the scene as it is now, rename, move up/down, delete.
- * Below: the chosen level's own darkness, and the button that opens the see-through painter.
+ * Below: the chosen level's own darkness, the button that opens the see-through painter, and the campaign groups
+ * (campaign.js), whose picker switches every scene that has a state of that name.
  */
 
 import { PARTS, SCENE_BUCKET, t, esc } from "./constants.js";
 import { applyState, deleteState, getBuckets, getCurrent, getStates, moveState, renameState, saveState } from "./states.js";
 import { getLevelDarkness, setLevelDarkness } from "./darkness.js";
 import { SeeThroughPainter, hasMask } from "./seethrough.js";
+import { deleteGroup, getGroups, saveGroup, setActive } from "./campaign.js";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 
@@ -33,7 +35,10 @@ export class SceneStatesApp extends ApplicationV2 {
       remove: SceneStatesApp.#onDelete,
       up: SceneStatesApp.#onUp,
       down: SceneStatesApp.#onDown,
-      paint: SceneStatesApp.#onPaint
+      paint: SceneStatesApp.#onPaint,
+      addGroup: SceneStatesApp.#onEditGroup,
+      editGroup: SceneStatesApp.#onEditGroup,
+      deleteGroup: SceneStatesApp.#onDeleteGroup
     }
   };
 
@@ -124,11 +129,38 @@ export class SceneStatesApp extends ApplicationV2 {
         </button>
       </fieldset>` : "";
 
+    // Campaign groups: one picker each. Names this scene has no state for are marked.
+    const names = new Set(states.map(s => s.name.trim().toLowerCase()));
+    const groupRows = getGroups().map(g => {
+      const opts = [`<option value="">${esc(t("Campaign.Off"))}</option>`].concat(g.states.map(n => {
+        const here = names.has(n.trim().toLowerCase());
+        const label = here ? n : `${n} *`;
+        return `<option value="${esc(n)}" ${g.active === n ? "selected" : ""}>${esc(label)}</option>`;
+      })).join("");
+      const missing = g.active && !names.has(g.active.trim().toLowerCase());
+      return `
+        <div class="form-group ss-group" data-group-id="${g.id}">
+          <label>${esc(g.name)}</label>
+          <select name="campaign" data-group-id="${g.id}">${opts}</select>
+          <a data-action="editGroup" data-tooltip="${esc(t("Campaign.Edit"))}"><i class="fa-solid fa-pen"></i></a>
+          <a data-action="deleteGroup" data-tooltip="${esc(t("Campaign.Delete"))}"><i class="fa-solid fa-trash"></i></a>
+        </div>
+        ${missing ? `<p class="hint">${esc(t("Campaign.Missing", { name: g.active }))}</p>` : ""}`;
+    }).join("");
+    const campaign = `
+      <fieldset class="ss-campaign">
+        <legend>${esc(t("Campaign.Title"))}</legend>
+        ${groupRows}
+        <p class="hint">${esc(t("Campaign.Hint"))}</p>
+        <button type="button" data-action="addGroup"><i class="fa-solid fa-plus"></i> ${esc(t("Campaign.Add"))}</button>
+      </fieldset>`;
+
     return `
       ${multi ? `<div class="form-group ss-target"><label>${esc(t("ApplyTo"))}</label><select name="target">${options}</select></div>` : ""}
       ${states.length ? `<ol class="ss-states">${rows}</ol>` : `<p class="ss-empty">${esc(t("NoStates"))}</p>`}
       <button type="button" class="ss-save" data-action="save"><i class="fa-solid fa-plus"></i> ${esc(t("SaveNew"))}</button>
-      ${levelTools}`;
+      ${levelTools}
+      ${campaign}`;
   }
 
   /** @override */
@@ -146,6 +178,13 @@ export class SceneStatesApp extends ApplicationV2 {
     range?.addEventListener("change", async e => {
       await setLevelDarkness(this.scene, e.target.dataset.level, Number(e.target.value));
     });
+    for ( const select of content.querySelectorAll("[name=campaign]") ) {
+      select.addEventListener("change", async e => {
+        e.target.disabled = true;
+        await setActive(e.target.dataset.groupId, e.target.value || null);
+        this.render();
+      });
+    }
   }
 
   /** @override */
@@ -238,6 +277,38 @@ export class SceneStatesApp extends ApplicationV2 {
 
   static async #onDown(event, target) {
     await moveState(this.scene, SceneStatesApp.#stateId(target), 1);
+    this.render();
+  }
+
+  /** Add a campaign group, or edit one (its name and the state names in it). */
+  static async #onEditGroup(event, target) {
+    const id = target.closest("[data-group-id]")?.dataset.groupId;
+    const group = id ? getGroups().find(g => g.id === id) : null;
+    const data = await DialogV2.input({
+      window: { title: t(group ? "Campaign.Edit" : "Campaign.Add"), icon: "fa-solid fa-globe" },
+      content: `
+        <div class="form-group"><label>${esc(t("Campaign.GroupName"))}</label>
+          <input type="text" name="name" value="${esc(group?.name ?? "")}" placeholder="${esc(t("Campaign.GroupNamePlaceholder"))}" autofocus></div>
+        <div class="form-group"><label>${esc(t("Campaign.States"))}</label>
+          <input type="text" name="states" value="${esc(group?.states.join(", ") ?? "")}" placeholder="${esc(t("Campaign.StatesPlaceholder"))}"></div>
+        <p class="hint">${esc(t("Campaign.StatesHint"))}</p>`,
+      ok: { label: t("Save"), icon: "fa-solid fa-floppy-disk" }
+    });
+    if ( !data || !data.states?.trim() ) return;
+    await saveGroup({ id, name: data.name, states: data.states });
+    this.render();
+  }
+
+  static async #onDeleteGroup(event, target) {
+    const id = target.closest("[data-group-id]")?.dataset.groupId;
+    const group = getGroups().find(g => g.id === id);
+    if ( !group ) return;
+    const ok = await DialogV2.confirm({
+      window: { title: t("Campaign.Delete") },
+      content: `<p>${esc(t("Campaign.DeleteConfirm", { name: group.name }))}</p>`
+    });
+    if ( !ok ) return;
+    await deleteGroup(id);
     this.render();
   }
 
