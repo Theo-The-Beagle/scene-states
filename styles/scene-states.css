@@ -1,0 +1,32 @@
+/* Scene States — window and painter styles. */
+
+.scene-states .window-content { display: flex; flex-direction: column; gap: 0.5rem; }
+.scene-states .hint { font-size: var(--font-size-12); color: var(--color-text-secondary, #888); margin: 0; }
+
+.scene-states .ss-states { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.scene-states .ss-state { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "apply controls" "badges badges";
+  align-items: center; gap: 2px 6px; padding: 3px; border-radius: 6px; border: 1px solid transparent; }
+.scene-states .ss-state.active { border-color: var(--color-warm-2, #ff6400); background: rgba(255, 100, 0, 0.08); }
+.scene-states .ss-apply { grid-area: apply; display: flex; justify-content: space-between; align-items: center;
+  font-size: var(--font-size-14); min-height: 34px; }
+.scene-states .ss-name { font-weight: bold; text-align: left; }
+.scene-states .ss-parts { display: flex; gap: 4px; opacity: 0.65; font-size: var(--font-size-11); }
+.scene-states .ss-controls { grid-area: controls; display: flex; gap: 6px; }
+.scene-states .ss-controls a.disabled { opacity: 0.3; pointer-events: none; }
+.scene-states .ss-badges { grid-area: badges; display: flex; flex-wrap: wrap; gap: 3px; }
+.scene-states .ss-badges:empty { display: none; }
+.scene-states .ss-badge { font-size: var(--font-size-11); padding: 0 5px; border-radius: 8px; background: rgba(255, 100, 0, 0.25); }
+.scene-states .ss-empty { font-style: italic; }
+.scene-states .ss-level-tools { display: flex; flex-direction: column; gap: 4px; }
+.scene-states .ss-level-tools .form-group { display: flex; align-items: center; gap: 6px; }
+.scene-states .ss-level-tools input[type=range] { flex: 1; }
+.ss-check { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+.ss-check i { width: 1.2em; text-align: center; }
+
+.scene-states-painter .ss-tools { display: flex; gap: 4px; align-items: center; }
+.scene-states-painter .ss-tools button { flex: 0 0 36px; }
+.scene-states-painter .ss-tools button.active { background: var(--color-warm-2, #ff6400); color: #fff; }
+.scene-states-painter .ss-erase { margin-left: auto; display: inline-flex; gap: 4px; align-items: center; }
+.scene-states-painter .ss-buttons { display: flex; gap: 4px; }
+.scene-states-painter .ss-buttons button { flex: 1; }
+.scene-states-painter .ss-primary { font-weight: bold; }

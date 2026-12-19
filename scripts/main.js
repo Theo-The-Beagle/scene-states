@@ -1,0 +1,100 @@
+/**
+ * Scene States — entry point. Registers the settings, the buttons that open the windows, and the hooks.
+ *
+ * Where to find things:
+ *   constants.js  — module id, the list of parts, small helpers
+ *   states.js     — saving and applying states (images, tiles, lights, walls, darkness)
+ *   darkness.js   — a level's own darkness (a hidden Region with Foundry's "Adjust darkness level" behaviour)
+ *   seethrough.js — painting see-through areas and baking the transparent copy of a level image
+ *   app.js        — the Scene States window
+ */
+
+import { MODULE_ID, t } from "./constants.js";
+import { SceneStatesApp, refreshApp } from "./app.js";
+import { SeeThroughPainter } from "./seethrough.js";
+import { onRegionChanged } from "./darkness.js";
+import { applyState, getStates, saveState } from "./states.js";
+
+/* -------------------------------------------- */
+/*  Settings                                    */
+/* -------------------------------------------- */
+
+Hooks.once("init", () => {
+  game.settings.register(MODULE_ID, "keepEdits", {
+    name: "SCENESTATES.Settings.KeepEdits.Name",
+    hint: "SCENESTATES.Settings.KeepEdits.Hint",
+    scope: "world", config: true, type: Boolean, default: true
+  });
+  game.settings.register(MODULE_ID, "bakeFolder", {
+    name: "SCENESTATES.Settings.BakeFolder.Name",
+    hint: "SCENESTATES.Settings.BakeFolder.Hint",
+    scope: "world", config: true, type: String, default: ""
+  });
+  game.settings.register(MODULE_ID, "bakeQuality", {
+    name: "SCENESTATES.Settings.BakeQuality.Name",
+    hint: "SCENESTATES.Settings.BakeQuality.Hint",
+    scope: "world", config: true, type: Number, default: 0.9,
+    range: { min: 0.5, max: 1, step: 0.05 }
+  });
+  game.settings.register(MODULE_ID, "showButton", {
+    name: "SCENESTATES.Settings.ShowButton.Name",
+    hint: "SCENESTATES.Settings.ShowButton.Hint",
+    scope: "world", config: true, type: Boolean, default: true,
+    onChange: () => ui.controls?.render({ reset: true })
+  });
+
+  // A small API for macros: game.modules.get("scene-states").api.apply("Winter")
+  game.modules.get(MODULE_ID).api = {
+    open: scene => SceneStatesApp.open(scene),
+    paint: () => SeeThroughPainter.open(),
+    states: (scene=canvas.scene) => getStates(scene),
+    save: (name, options={}) => saveState(options.scene ?? canvas.scene, { name, ...options }),
+    /** Apply a state by name or id, to the whole scene or to some levels (level names or ids). */
+    apply: (nameOrId, { scene=canvas.scene, levels=null }={}) => {
+      const state = getStates(scene).find(s => (s.id === nameOrId) || (s.name.toLowerCase() === String(nameOrId).toLowerCase()));
+      if ( !state ) return ui.notifications.warn(t("State.NotFound", { name: nameOrId }));
+      const ids = levels?.map(l => scene.levels.get(l)?.id ?? scene.levels.getName(l)?.id).filter(Boolean) ?? null;
+      return applyState(scene, state.id, ids);
+    }
+  };
+});
+
+/* -------------------------------------------- */
+/*  Buttons                                     */
+/* -------------------------------------------- */
+
+/**
+ * Hook: getSceneControlButtons. Adds two buttons to the Tiles controls (GM only): Scene States and Paint see-through.
+ * In Foundry 14 `controls` is keyed by control name, and each control's `tools` by tool name.
+ */
+Hooks.on("getSceneControlButtons", controls => {
+  if ( !game.user.isGM || !game.settings.get(MODULE_ID, "showButton") ) return;
+  const tiles = controls.tiles;
+  if ( !tiles ) return;
+  const order = Object.keys(tiles.tools).length;
+  tiles.tools.sceneStates = { name: "sceneStates", order, title: "SCENESTATES.Title", icon: "fa-solid fa-layer-group",
+    button: true, visible: true, onChange: () => SceneStatesApp.open() };
+  tiles.tools.seeThrough = { name: "seeThrough", order: order + 1, title: "SCENESTATES.SeeThrough.Title",
+    icon: "fa-solid fa-eye-low-vision", button: true, visible: true, onChange: () => SeeThroughPainter.open() };
+});
+
+/** Hook: getSceneContextOptions. "Scene States" in the right-click menu of a scene in the Scenes sidebar. */
+Hooks.on("getSceneContextOptions", (app, options) => {
+  options.push({
+    label: "SCENESTATES.Title",
+    icon: "fa-solid fa-layer-group",
+    visible: () => game.user.isGM,
+    onClick: (event, li) => SceneStatesApp.open(game.scenes.get(li.dataset.entryId))
+  });
+});
+
+/* -------------------------------------------- */
+/*  Keeping things up to date                   */
+/* -------------------------------------------- */
+
+for ( const name of ["Region", "RegionBehavior"] ) {
+  for ( const action of ["create", "update", "delete"] ) Hooks.on(`${action}${name}`, onRegionChanged);
+}
+for ( const hook of ["updateScene", "createLevel", "updateLevel", "deleteLevel", "createRegion", "updateRegion", "deleteRegion"] ) {
+  Hooks.on(hook, refreshApp);
+}

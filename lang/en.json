@@ -1,0 +1,87 @@
+{
+  "SCENESTATES": {
+    "Title": "Scene States",
+    "NoScene": "Open a scene first.",
+    "WholeScene": "Whole scene",
+    "Shared": "Shared",
+    "ApplyTo": "Apply to",
+    "ApplyHint": "Click to switch to this state",
+    "NotSavedForLevel": "This state wasn't saved for this level. Save over it with this level chosen to add it.",
+    "NoStates": "No states yet. Set the scene up the way you want it (images, tiles, lights, walls, darkness), then press Save current as new state.",
+    "SaveNew": "Save current as new state",
+    "Save": "Save",
+    "StateName": "Name",
+    "StateNamePlaceholder": "e.g. Winter, or After the fireball",
+    "Parts": "What this state remembers",
+    "SaveLevelOnly": "Saves only the level \"{level}\". Pick Whole scene at the top to save every level.",
+    "SaveWholeScene": "Saves every level, plus things shared by the whole scene.",
+    "NoParts": "Tick at least one part.",
+    "Overwrite": "Save over this state with the scene as it is now",
+    "OverwriteConfirm": "Save over \"{name}\" with the whole scene as it is now?",
+    "OverwriteLevelConfirm": "Save over \"{name}\" for the level \"{level}\" with how it is now?",
+    "Rename": "Rename",
+    "MoveUp": "Move up",
+    "MoveDown": "Move down",
+    "Delete": "Delete state",
+    "DeleteConfirm": "Delete the state \"{name}\"? The scene stays as it is now.",
+    "LevelTools": "Level: {level}",
+    "OwnDarkness": "Own darkness",
+    "OwnDarknessHint": "This level has its own darkness (saved in states that remember darkness). Light zones painted on top still apply.",
+    "SceneDarknessHint": "This level uses the scene's darkness. Tick Own darkness to give it its own.",
+    "PaintSeeThrough": "Paint see-through areas",
+    "EditSeeThrough": "Edit see-through areas",
+    "Part": {
+      "images": "Level images",
+      "tiles": "Tiles",
+      "lights": "Lights",
+      "walls": "Walls and doors",
+      "darkness": "Darkness"
+    },
+    "State": {
+      "Unnamed": "New state",
+      "Busy": "Still switching state, one moment.",
+      "Failed": "Scene States: switching failed ({error}). See the console (F12).",
+      "NotFound": "Scene States: no state called \"{name}\" on this scene."
+    },
+    "SeeThrough": {
+      "Title": "Paint see-through",
+      "NoScene": "View a scene first.",
+      "NoImage": "This level has no background image to cut.",
+      "NoVideo": "Video backgrounds can't be made see-through.",
+      "Level": "Level",
+      "SingleLevel": "This scene has one level, so there is nothing below to show through. Add levels in the scene's settings first.",
+      "Rect": "Rectangle: drag",
+      "Poly": "Polygon: click points; click the first point, double-click or press Enter to close; Escape drops it",
+      "Brush": "Brush: drag to paint",
+      "Erase": "Erase",
+      "EraseHint": "Shapes drawn with Erase ticked put the image back",
+      "BrushSize": "Brush size",
+      "Feather": "Soft edge",
+      "Help": "Red will be see-through, green is erased. Right-drag pans the map. Nothing changes until Apply. The same areas are used for every state's image on this level.",
+      "Undo": "Undo",
+      "Clear": "Clear",
+      "Apply": "Apply",
+      "Baking": "Making the see-through image…",
+      "Done": "See-through areas saved for {level}.",
+      "Failed": "Couldn't make the see-through image ({error}). See the console (F12)."
+    },
+    "Settings": {
+      "KeepEdits": {
+        "Name": "Keep edits to the current state",
+        "Hint": "Before switching away from a state, save the scene's current images, tiles, lights, walls and darkness into it, so changes made while it was showing aren't lost. Turn off to always go back to exactly what was saved."
+      },
+      "BakeFolder": {
+        "Name": "Folder for see-through images",
+        "Hint": "Where transparent copies of level images are saved, inside the Foundry Data folder. Empty = worlds/<this world>/scene-states. Each scene gets its own subfolder."
+      },
+      "BakeQuality": {
+        "Name": "See-through image quality",
+        "Hint": "WebP quality of the transparent copies (1 = best, bigger files)."
+      },
+      "ShowButton": {
+        "Name": "Show buttons in the Tiles controls",
+        "Hint": "Scene States and Paint see-through buttons in the Tiles tools (GM only). The window can also be opened from a scene's right-click menu in the Scenes sidebar."
+      }
+    }
+  }
+}
