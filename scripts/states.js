@@ -377,7 +377,7 @@ async function syncPlaceables(scene, states, state, part, documentName, collecti
         delete diff.ds;      // A door stays open or shut as the players left it: that's play, not the scene's state.
         if ( !foundry.utils.isEmpty(diff) ) toUpdate.push({ ...diff, _id: docId });
       }
-      else toCreate.push(foundry.utils.deepClone(data));
+      else toCreate.push({ ...foundry.utils.deepClone(data), _id: docId });
     }
     for ( const [docId] of present ) {
       if ( !(docId in wanted) && managed.has(docId) ) toDelete.push(docId);
@@ -385,7 +385,12 @@ async function syncPlaceables(scene, states, state, part, documentName, collecti
   }
   // Only the fields that differ are sent. sound: false stops doors clicking open or shut as the state changes (and
   // works round Foundry 14.370 throwing on a door update whose open/closed state didn't really change).
-  if ( toDelete.length ) await scene.deleteEmbeddedDocuments(documentName, toDelete);
-  if ( toCreate.length ) await scene.createEmbeddedDocuments(documentName, toCreate, { keepId: true });
-  if ( toUpdate.length ) await scene.updateEmbeddedDocuments(documentName, toUpdate, { sound: false });
+  // Each step re-checks what's on the scene right before it runs: another GM client (or a second switch) may have
+  // deleted or created the same documents in the meantime, and Foundry refuses the whole batch over one of them.
+  const del = toDelete.filter(id => scene[collection].has(id));
+  if ( del.length ) await scene.deleteEmbeddedDocuments(documentName, del);
+  const create = toCreate.filter(d => !scene[collection].has(d._id));
+  if ( create.length ) await scene.createEmbeddedDocuments(documentName, create, { keepId: true });
+  const update = toUpdate.filter(d => scene[collection].has(d._id));
+  if ( update.length ) await scene.updateEmbeddedDocuments(documentName, update, { sound: false });
 }
