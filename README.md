@@ -44,6 +44,8 @@ Macros can switch states too:
 ```js
 game.modules.get("scene-states").api.apply("Winter");                              // whole scene
 game.modules.get("scene-states").api.apply("After the fireball", { levels: ["Upstairs"] });
+game.modules.get("scene-states").api.getLevelDarkness(scene, levelId);          // 0-1, or null = scene's darkness
+await game.modules.get("scene-states").api.setLevelDarkness(scene, levelId, 0.6); // null removes it
 ```
 
 ## Darkness for one level

@@ -12,7 +12,7 @@
 import { MODULE_ID, t } from "./constants.js";
 import { SceneStatesApp, refreshApp } from "./app.js";
 import { SeeThroughPainter } from "./seethrough.js";
-import { onRegionChanged } from "./darkness.js";
+import { getLevelDarkness, onRegionChanged, setLevelDarkness } from "./darkness.js";
 import { applyState, getStates, saveState } from "./states.js";
 
 /* -------------------------------------------- */
@@ -48,6 +48,13 @@ Hooks.once("init", () => {
     open: scene => SceneStatesApp.open(scene),
     paint: () => SeeThroughPainter.open(),
     states: (scene=canvas.scene) => getStates(scene),
+    /**
+     * A level's own darkness: 0 (bright) to 1 (dark), or null when the level uses the scene's darkness.
+     * Used by NPC Autopilot's "Whole map" light button to set the viewed level instead of the whole scene.
+     */
+    getLevelDarkness: (scene, levelId) => getLevelDarkness(scene, levelId),
+    /** Set a level's own darkness (0-1), or null to go back to the scene's darkness. GM only. Returns a Promise. */
+    setLevelDarkness: (scene, levelId, value) => setLevelDarkness(scene, levelId, value),
     save: (name, options={}) => saveState(options.scene ?? canvas.scene, { name, ...options }),
     /** Apply a state by name or id, to the whole scene or to some levels (level names or ids). */
     apply: (nameOrId, { scene=canvas.scene, levels=null }={}) => {
