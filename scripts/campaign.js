@@ -7,9 +7,14 @@
  *
  * States are matched by NAME, so a scene's "Winter" state is picked up as long as it is called Winter (any case).
  *
- * A level only follows the group while it is showing one of the group's states (or no state at all). So if a level
- * was switched to "After the fireball", changing the season leaves it alone until the GM switches it back to a
- * season by hand. Levels without a state of that name are left alone too.
+ * Several groups combine: with Season = Winter and Time of day = Night, a level picks the state whose name holds the
+ * most of the picked values, such as "Winter Night" (or just "Winter" on a map with no night version). A state with a
+ * value that isn't picked counts against it, so it's only used when nothing closer exists ("Repaired Winter Day" at
+ * night, when there's no "Repaired Winter Night").
+ *
+ * Words in a state's name that aren't group values are its "story" part, and they're kept: a level showing
+ * "Repaired Winter Day" moves to "Repaired Spring Day", never to plain "Spring Day". A level showing a state with no
+ * group values at all, such as "After the fireball", is left alone until the GM switches it back by hand.
  *
  * A group can also follow a calendar's season (option "follow"): "calendaria" (the Calendaria module) or "core"
  * (Foundry's own calendar). When the calendar's season changes, the active GM switches the group to the state with
@@ -77,31 +82,77 @@ function same(a, b) {
   return String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
 }
 
+/** A name as lower-case words: "Repaired Winter-Day" -> ["repaired", "winter", "day"]. */
+function words(text) {
+  return String(text ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
+/**
+ * Split a state's name into the group values it holds and the rest:
+ * "Repaired Winter Day" -> { found: Map(Season -> "Winter", Time -> "Day"), extra: "repaired" }.
+ * A value may be several words ("After dark"); longer values are looked for first.
+ */
+function analyse(name, groups) {
+  let rest = words(name);
+  const found = new Map();
+  const values = groups.flatMap(g => g.states.map(v => ({ g, v, w: words(v) })))
+    .filter(x => x.w.length).sort((a, b) => b.w.length - a.w.length);
+  for ( const { g, v, w } of values ) {
+    if ( found.has(g.id) ) continue;
+    for ( let i = 0; i + w.length <= rest.length; i++ ) {
+      if ( w.every((word, j) => rest[i + j] === word) ) {
+        found.set(g.id, v);
+        rest = rest.slice(0, i).concat(rest.slice(i + w.length));
+        break;
+      }
+    }
+  }
+  return { found, extra: rest.join(" ") };
+}
+
 /**
  * What applying the campaign to a scene would switch: [{ stateId, buckets }].
- * For each level (and the shared "_scene" part), the first group that wants to change it wins.
+ * Each level (and the shared "_scene" part) is worked out on its own, from the state it shows now.
  */
 export function campaignPlan(scene) {
   const states = getStates(scene);
-  if ( !states.length ) return [];
+  const groups = getGroups().filter(g => g.states.length);
+  if ( !states.length || !groups.some(g => g.active) ) return [];
   const current = getCurrent(scene);
   const byId = new Map(states.map(s => [s.id, s]));
-  const claimed = new Set();
+  const info = new Map(states.map(s => [s.id, analyse(s.name, groups)]));
   const plan = new Map();     // stateId -> buckets
-  for ( const group of getGroups() ) {
-    if ( !group.active ) continue;
-    const target = states.find(s => same(s.name, group.active));
-    if ( !target ) continue;
-    for ( const bucket of getBuckets(scene) ) {
-      if ( claimed.has(bucket) || !target.buckets?.[bucket] ) continue;
-      const showing = byId.get(current[bucket]);
-      // Only levels showing one of this group's states (or nothing) follow the group.
-      if ( showing && !group.states.some(s => same(s, showing.name)) ) continue;
-      claimed.add(bucket);
-      if ( showing?.id === target.id ) continue;     // Already showing it.
-      if ( !plan.has(target.id) ) plan.set(target.id, []);
-      plan.get(target.id).push(bucket);
+  for ( const bucket of getBuckets(scene) ) {
+    const showing = byId.get(current[bucket]);
+    const now = showing ? info.get(showing.id) : { found: new Map(), extra: "" };
+    if ( showing && !now.found.size ) continue;     // A story state such as "After the fireball": leave it.
+    // Score: +2 for each picked value the name holds, -1 for each value of a group that is set to something else.
+    const scoreOf = it => {
+      let score = 0;
+      for ( const group of groups ) {
+        const value = it.found.get(group.id);
+        if ( value === undefined ) continue;
+        if ( group.active ) score += same(value, group.active) ? 2 : -1;
+        else if ( now.found.has(group.id) && !same(value, now.found.get(group.id)) ) return null;   // Group not set: keep its value.
+      }
+      return score;
+    };
+    let best = null;
+    let bestScore = 0;
+    for ( const state of states ) {
+      if ( !state.buckets?.[bucket] ) continue;
+      const it = info.get(state.id);
+      if ( it.extra !== now.extra || !it.found.size ) continue;     // Keep the story part ("Repaired", "Fireball").
+      const score = scoreOf(it);
+      if ( (score !== null) && (score > bestScore) ) {
+        best = state;
+        bestScore = score;
+      }
     }
+    if ( !best || (best.id === showing?.id) ) continue;
+    if ( showing && (scoreOf(now) ?? -Infinity) >= bestScore ) continue;     // Already as close as it gets.
+    if ( !plan.has(best.id) ) plan.set(best.id, []);
+    plan.get(best.id).push(bucket);
   }
   return [...plan].map(([stateId, buckets]) => ({ stateId, buckets }));
 }
@@ -124,7 +175,10 @@ export async function applyCampaign(scene) {
 /** Which calendars can be followed now: { calendaria: "Calendaria", core: "Foundry calendar" }. */
 export function calendarSources() {
   const out = {};
-  if ( game.modules.get("calendaria")?.active ) out.calendaria = "Calendaria";
+  if ( game.modules.get("calendaria")?.active ) {
+    out.calendaria = t("Campaign.CalendariaSeason");
+    out["calendaria-time"] = t("Campaign.CalendariaTime");
+  }
   if ( game.time?.calendar?.seasons?.values?.length ) out.core = t("Campaign.CoreCalendar");
   return out;
 }
@@ -135,6 +189,12 @@ export function calendarSources() {
  */
 export function calendarSeason(source) {
   try {
+    if ( source === "calendaria-time" ) {
+      // Day or night by Calendaria's sunrise and sunset (CALENDARIA.api.isDaytime(), checked against 1.4.13).
+      const day = globalThis.CALENDARIA?.api?.isDaytime?.();
+      if ( day === undefined ) return null;
+      return day ? { name: "Day", type: "day" } : { name: "Night", type: "night" };
+    }
     if ( source === "calendaria" ) {
       // Calendaria's API (checked against 1.4.13): CALENDARIA.api.getCurrentSeason() -> { name, seasonalType, ... }
       const season = globalThis.CALENDARIA?.api?.getCurrentSeason?.();

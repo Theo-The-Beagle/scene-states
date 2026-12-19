@@ -9,7 +9,10 @@
  * every level or on several levels, and the scene's own darkness and global light. Each bucket in a state holds:
  *   images:   { background: {src, color, tint}, foreground: {src, tint} }   (levels only; src is the ORIGINAL image)
  *   darkness: a level's own darkness (0-1, or null = use the scene's); for "_scene": {darknessLevel, globalLight}
- *   tiles / lights / walls: { <documentId>: <the document's data> }
+ *   tiles / lights / walls: "set:<key>", pointing into a shared pool of document sets:
+ *     flags["scene-states"].sets = { <key>: { <documentId>: <the document's data> } }
+ *   (Seasons and day/night versions of a map usually have the same walls, so each set is stored once however many
+ *   states use it. Older states that hold the documents directly still work.)
  *
  * Applying a state to a bucket, part by part:
  *   - images: set the level's background and foreground (baked through the level's see-through areas, if any).
@@ -28,7 +31,50 @@
 
 import { MODULE_ID, PARTS, PLACEABLES, SCENE_BUCKET, setting, t, DEL, REPLACE } from "./constants.js";
 import { getLevelDarkness, setLevelDarkness } from "./darkness.js";
-import { backgroundUpdate, bakeImage, hasMask, originalSrc } from "./seethrough.js";
+import { backgroundUpdate, bakeImage, hash, hasMask, originalSrc } from "./seethrough.js";
+
+/* -------------------------------------------- */
+/*  Shared document sets                        */
+/* -------------------------------------------- */
+
+const REF = "set:";
+
+/** The pool of shared document sets on a scene. */
+function getSets(scene) {
+  return scene.getFlag(MODULE_ID, "sets") ?? {};
+}
+
+/** One part of a bucket as documents ({ <id>: data }), whether it's stored directly or as a shared set. */
+export function partDocs(value, sets) {
+  if ( (typeof value === "string") && value.startsWith(REF) ) return sets[value.slice(REF.length)] ?? {};
+  return value ?? null;
+}
+
+/** Swap a bucket's tiles, lights and walls for references into the pool, adding any new set to `sets`. */
+function poolBucket(bucket, sets) {
+  for ( const part of Object.keys(PLACEABLES) ) {
+    const docs = bucket[part];
+    if ( !docs || (typeof docs === "string") ) continue;
+    const key = hash(JSON.stringify(docs));
+    sets[key] ??= docs;
+    bucket[part] = REF + key;
+  }
+  return bucket;
+}
+
+/** The pool without the sets no state uses any more. */
+function prunedSets(states, sets) {
+  const used = new Set();
+  for ( const state of Object.values(states) ) {
+    for ( const bucket of Object.values(state?.buckets ?? {}) ) {
+      for ( const part of Object.keys(PLACEABLES) ) {
+        const value = bucket?.[part];
+        if ( (typeof value === "string") && value.startsWith(REF) ) used.add(value.slice(REF.length));
+      }
+    }
+  }
+  return Object.fromEntries(Object.entries(sets).filter(([key]) => used.has(key)));
+}
 
 /* -------------------------------------------- */
 /*  Reading                                     */
@@ -115,14 +161,17 @@ export async function saveState(scene, { name, parts, id, buckets }={}) {
   parts = (parts ?? existing?.parts ?? PARTS).filter(p => PARTS.includes(p));
   const targets = buckets ?? getBuckets(scene);
   const stored = foundry.utils.deepClone(existing?.buckets ?? {});
-  for ( const bucket of targets ) stored[bucket] = captureBucket(scene, bucket, parts);
+  const sets = foundry.utils.deepClone(getSets(scene));
+  for ( const bucket of targets ) stored[bucket] = poolBucket(captureBucket(scene, bucket, parts), sets);
   const sort = existing?.sort ?? (Math.max(0, ...Object.values(states).filter(Boolean).map(s => s.sort ?? 0)) + 1);
   const current = { ...getCurrent(scene) };
   for ( const bucket of targets ) current[bucket] = id;
+  const state = { name: name ?? existing?.name ?? t("State.Unnamed"), parts, sort, buckets: stored };
   // Replace the whole state object, so removed buckets or documents don't linger after a merge.
   await scene.update({
-    [`flags.${MODULE_ID}.states.${id}`]: REPLACE({ name: name ?? existing?.name ?? t("State.Unnamed"), parts, sort, buckets: stored }),
-    [`flags.${MODULE_ID}.current`]: REPLACE(current)
+    [`flags.${MODULE_ID}.states.${id}`]: REPLACE(state),
+    [`flags.${MODULE_ID}.current`]: REPLACE(current),
+    [`flags.${MODULE_ID}.sets`]: REPLACE(prunedSets({ ...states, [id]: state }, sets))
   });
   prebake(scene, stored, targets);     // Not awaited: carries on in the background.
   return id;
@@ -152,7 +201,39 @@ export async function renameState(scene, id, name) {
 export async function deleteState(scene, id) {
   const current = { ...getCurrent(scene) };
   for ( const [bucket, stateId] of Object.entries(current) ) if ( stateId === id ) delete current[bucket];
-  await scene.update({ [`flags.${MODULE_ID}.states.${id}`]: DEL(), [`flags.${MODULE_ID}.current`]: REPLACE(current) });
+  const states = { ...(scene.getFlag(MODULE_ID, "states") ?? {}) };
+  delete states[id];
+  await scene.update({ [`flags.${MODULE_ID}.states.${id}`]: DEL(), [`flags.${MODULE_ID}.current`]: REPLACE(current),
+    [`flags.${MODULE_ID}.sets`]: REPLACE(prunedSets(states, getSets(scene))) });
+}
+
+/**
+ * Add (or replace, by name) several states at once from data rather than from the scene as it is. Used to build
+ * scenes from map packs: each state gives, per bucket (level id or "_scene"), the same things a saved state holds:
+ *   { images: {background: {src}, foreground: {src}}, darkness, tiles: {<id>: data}, lights: {...}, walls: {...} }
+ * Documents need an _id (the same id in every state for the same wall, so switching only changes what differs) and
+ * `levels: [<level id>]` to belong to one level.
+ * @param {Scene} scene
+ * @param {{name: string, parts?: string[], buckets: object}[]} list
+ * @returns {Promise<string[]>} The state ids.
+ */
+export async function importStates(scene, list) {
+  const states = foundry.utils.deepClone(scene.getFlag(MODULE_ID, "states") ?? {});
+  const sets = foundry.utils.deepClone(getSets(scene));
+  let sort = Math.max(0, ...Object.values(states).filter(Boolean).map(s => s.sort ?? 0));
+  const ids = [];
+  for ( const { name, parts, buckets } of list ) {
+    const id = Object.entries(states).find(([, s]) => s?.name === name)?.[0] ?? foundry.utils.randomID();
+    const stored = {};
+    for ( const [bucket, data] of Object.entries(buckets ?? {}) ) stored[bucket] = poolBucket(foundry.utils.deepClone(data), sets);
+    states[id] = { name, parts: (parts ?? PARTS).filter(p => PARTS.includes(p)), sort: states[id]?.sort ?? ++sort, buckets: stored };
+    ids.push(id);
+  }
+  await scene.update({
+    [`flags.${MODULE_ID}.states`]: REPLACE(states),
+    [`flags.${MODULE_ID}.sets`]: REPLACE(prunedSets(states, sets))
+  });
+  return ids;
 }
 
 /** Move a state up or down the list. */
@@ -247,16 +328,22 @@ export async function applyState(scene, id, only=null) {
  * Only the parts that state covers, and only if the state being applied is a different one.
  */
 async function keepEdits(scene, buckets, nextId) {
-  const states = scene.getFlag(MODULE_ID, "states") ?? {};
+  const states = foundry.utils.deepClone(scene.getFlag(MODULE_ID, "states") ?? {});
+  const sets = foundry.utils.deepClone(getSets(scene));
   const current = getCurrent(scene);
   const update = {};
   for ( const bucket of buckets ) {
     const showing = current[bucket];
     const state = states[showing];
     if ( !state || (showing === nextId) || !state.buckets?.[bucket] ) continue;
-    update[`flags.${MODULE_ID}.states.${showing}.buckets.${bucket}`] = REPLACE(captureBucket(scene, bucket, state.parts));
+    const data = poolBucket(captureBucket(scene, bucket, state.parts), sets);
+    if ( JSON.stringify(data) === JSON.stringify(state.buckets[bucket]) ) continue;    // Nothing changed.
+    state.buckets[bucket] = data;
+    update[`flags.${MODULE_ID}.states.${showing}.buckets.${bucket}`] = REPLACE(data);
   }
-  if ( !foundry.utils.isEmpty(update) ) await scene.update(update, { render: false });
+  if ( foundry.utils.isEmpty(update) ) return;
+  update[`flags.${MODULE_ID}.sets`] = REPLACE(prunedSets(states, sets));
+  await scene.update(update, { render: false });
 }
 
 /**
@@ -266,15 +353,16 @@ async function syncPlaceables(scene, states, state, part, documentName, collecti
   const toUpdate = [];
   const toCreate = [];
   const toDelete = [];
+  const sets = getSets(scene);
   for ( const bucket of buckets ) {
-    const wanted = state.buckets?.[bucket]?.[part];
+    const wanted = partDocs(state.buckets?.[bucket]?.[part], sets);
     if ( !wanted ) continue;     // This state didn't save this bucket: leave it alone.
 
     // Every document id any state (covering this part) knows in this bucket: those are "managed" by Scene States.
     const managed = new Set();
     for ( const s of Object.values(states) ) {
       if ( !s?.parts?.includes(part) ) continue;
-      for ( const docId of Object.keys(s.buckets?.[bucket]?.[part] ?? {}) ) managed.add(docId);
+      for ( const docId of Object.keys(partDocs(s.buckets?.[bucket]?.[part], sets) ?? {}) ) managed.add(docId);
     }
 
     // Documents now in the scene in this bucket.
@@ -286,6 +374,7 @@ async function syncPlaceables(scene, states, state, part, documentName, collecti
       if ( doc ) {
         const diff = foundry.utils.diffObject(storable(doc), data);
         delete diff._stats;
+        delete diff.ds;      // A door stays open or shut as the players left it: that's play, not the scene's state.
         if ( !foundry.utils.isEmpty(diff) ) toUpdate.push({ ...diff, _id: docId });
       }
       else toCreate.push(foundry.utils.deepClone(data));

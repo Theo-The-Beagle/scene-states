@@ -50,9 +50,11 @@
       "Applied": "{scene}: switched to {states} for the campaign.",
       "Follow": "Follow the calendar season",
       "FollowOff": "No, I pick it",
-      "FollowHint": "When the calendar's season changes, this group switches to the state with the same name (or the same kind of season, so Autumn and Fall both match).",
+      "FollowHint": "Season: when the calendar's season changes, this group switches to the state with the same name (or the same kind of season, so Autumn and Fall both match). Day or night: switches between states called Day and Night at sunrise and sunset.",
       "Following": "Follows the season in {calendar}.",
-      "CoreCalendar": "Foundry calendar"
+      "CoreCalendar": "Foundry calendar (season)",
+      "CalendariaSeason": "Calendaria (season)",
+      "CalendariaTime": "Calendaria (day or night)"
     },
     "Part": {
       "images": "Level images",

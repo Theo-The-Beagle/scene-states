@@ -64,7 +64,19 @@ state of that name are left alone. A `*` in the drop-down marks a state the curr
 the group switches to the state with the same name, or the same kind of season (so a calendar's Autumn matches a
 state called Fall, and a custom-named spring season matches Spring). Its drop-down is then locked to the calendar.
 
+**Several groups together:** make a *Season* group and a *Time of day* group (`Day, Night`, following
+**Calendaria (day or night)**), and name each state with both, such as *Winter Night*. Each level picks the state
+whose name holds the most of the picked values (a map with only *Winter* still gets *Winter*); a state with a value
+that isn't picked is used only when nothing closer exists. Other words in a name are kept as the "story" part: a
+level showing *Repaired Winter Day* goes to *Repaired Spring Day*, never to plain *Spring Day*.
+
+Door open/shut states are left as the players left them when a state switches. Walls and lights that several
+states share are stored once on the scene.
+
 You can have several groups (Season, Time of day...). Macro: `game.modules.get("scene-states").api.setCampaign("Season", "Winter")`.
+
+For building scenes from map packs, `api.importStates(scene, [{ name, parts, buckets }])` adds states from data
+(see `importStates` in scripts/states.js).
 
 ## Darkness for one level
 

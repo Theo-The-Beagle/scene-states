@@ -14,8 +14,8 @@ import { MODULE_ID, t } from "./constants.js";
 import { SceneStatesApp, refreshApp } from "./app.js";
 import { SeeThroughPainter } from "./seethrough.js";
 import { getLevelDarkness, onRegionChanged, setLevelDarkness } from "./darkness.js";
-import { applyState, getStates, saveState } from "./states.js";
-import { getGroups, onCanvasReady, onSceneActivated, setActive, syncCalendar } from "./campaign.js";
+import { applyState, getStates, importStates, saveState } from "./states.js";
+import { applyCampaign, campaignPlan, getGroups, onCanvasReady, onSceneActivated, setActive, syncCalendar } from "./campaign.js";
 
 /* -------------------------------------------- */
 /*  Settings                                    */
@@ -75,6 +75,12 @@ Hooks.once("init", () => {
       const ids = levels?.map(l => scene.levels.get(l)?.id ?? scene.levels.getName(l)?.id).filter(Boolean) ?? null;
       return applyState(scene, state.id, ids);
     },
+    /** Add or replace states from data (see importStates in states.js). Used to build scenes from map packs. */
+    importStates: (scene, list) => importStates(scene, list),
+    /** What switching the scene to the campaign would change: [{ stateId, buckets }]. */
+    campaignPlan: (scene=canvas.scene) => campaignPlan(scene),
+    /** Switch a scene to the campaign's states now. */
+    applyCampaign: (scene=canvas.scene) => applyCampaign(scene),
     /** Campaign groups: [{ id, name, states: [...], active }]. */
     campaign: () => getGroups(),
     /** Set a campaign group's state by name, e.g. setCampaign("Season", "Winter"); null turns the group off. */
@@ -122,6 +128,8 @@ Hooks.once("ready", syncCalendar);
 Hooks.on("calendaria.ready", syncCalendar);
 Hooks.on("calendaria.seasonChange", syncCalendar);
 Hooks.on("calendaria.calendarSwitched", syncCalendar);
+Hooks.on("calendaria.sunrise", syncCalendar);
+Hooks.on("calendaria.sunset", syncCalendar);
 Hooks.on("updateWorldTime", () => {
   if ( getGroups().some(g => g.follow) ) syncCalendar();
 });

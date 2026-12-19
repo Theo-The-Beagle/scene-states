@@ -115,7 +115,7 @@ function traceShape(ctx, shape) {
 }
 
 /** A short hash of a string, used to name baked files (same image + same areas = same file). */
-function hash(text) {
+export function hash(text) {
   let h1 = 0xdeadbeef ^ text.length;
   let h2 = 0x41c6ce57 ^ text.length;
   for ( let i = 0; i < text.length; i++ ) {
