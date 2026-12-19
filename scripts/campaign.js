@@ -11,7 +11,13 @@
  * was switched to "After the fireball", changing the season leaves it alone until the GM switches it back to a
  * season by hand. Levels without a state of that name are left alone too.
  *
- * Where it's kept: the world setting "campaign" = { groups: [{ id, name, states: ["Spring", ...], active: "Winter" }] }
+ * A group can also follow a calendar's season (option "follow"): "calendaria" (the Calendaria module) or "core"
+ * (Foundry's own calendar). When the calendar's season changes, the active GM switches the group to the state with
+ * the same name as the season, or the same season type (spring, summer, autumn/fall, winter), so a Harptos "Winter"
+ * or a custom-named season tagged as winter both pick the group's "Winter" state.
+ *
+ * Where it's kept: the world setting "campaign" =
+ *   { groups: [{ id, name, states: ["Spring", ...], active: "Winter", follow: "" | "calendaria" | "core" }] }
  */
 
 import { MODULE_ID, setting, t } from "./constants.js";
@@ -28,7 +34,7 @@ async function saveGroups(groups) {
 }
 
 /** Add a group, or change one (by id). `states` may be an array or a comma-separated string. */
-export async function saveGroup({ id, name, states }) {
+export async function saveGroup({ id, name, states, follow="" }) {
   const groups = getGroups();
   const list = (Array.isArray(states) ? states : String(states ?? "").split(","))
     .map(s => s.trim()).filter(Boolean);
@@ -36,10 +42,12 @@ export async function saveGroup({ id, name, states }) {
   if ( existing ) {
     existing.name = name?.trim() || existing.name;
     existing.states = list;
+    existing.follow = follow;
     if ( existing.active && !list.some(s => same(s, existing.active)) ) existing.active = null;
   }
-  else groups.push({ id: foundry.utils.randomID(), name: name?.trim() || t("Campaign.Unnamed"), states: list, active: null });
+  else groups.push({ id: foundry.utils.randomID(), name: name?.trim() || t("Campaign.Unnamed"), states: list, active: null, follow });
   await saveGroups(groups);
+  if ( follow ) await syncCalendar();
 }
 
 /** Delete a group (scenes stay as they are). */
@@ -106,6 +114,71 @@ export async function applyCampaign(scene) {
   if ( plan.length ) {
     const names = plan.map(p => getStates(scene).find(s => s.id === p.stateId)?.name).filter(Boolean);
     ui.notifications.info(t("Campaign.Applied", { scene: scene.name, states: names.join(", ") }));
+  }
+}
+
+/* -------------------------------------------- */
+/*  Following a calendar's season               */
+/* -------------------------------------------- */
+
+/** Which calendars can be followed now: { calendaria: "Calendaria", core: "Foundry calendar" }. */
+export function calendarSources() {
+  const out = {};
+  if ( game.modules.get("calendaria")?.active ) out.calendaria = "Calendaria";
+  if ( game.time?.calendar?.seasons?.values?.length ) out.core = t("Campaign.CoreCalendar");
+  return out;
+}
+
+/**
+ * The current season of a calendar: { name, type } (type is spring/summer/autumn/winter when the calendar says),
+ * or null if there's no season.
+ */
+export function calendarSeason(source) {
+  try {
+    if ( source === "calendaria" ) {
+      // Calendaria's API (checked against 1.4.13): CALENDARIA.api.getCurrentSeason() -> { name, seasonalType, ... }
+      const season = globalThis.CALENDARIA?.api?.getCurrentSeason?.();
+      if ( !season ) return null;
+      return { name: game.i18n.localize(season.name ?? ""), type: season.seasonalType ?? null };
+    }
+    if ( source === "core" ) {
+      const season = game.time.calendar?.seasons?.values?.[game.time.components?.season];
+      if ( !season ) return null;
+      return { name: game.i18n.localize(season.name ?? ""), type: null };
+    }
+  } catch(err) {
+    console.warn(`${MODULE_ID} | Could not read the calendar season`, err);
+  }
+  return null;
+}
+
+/** The group's state name for a season: same name first, then same season type (autumn also matches "Fall"). */
+function stateForSeason(group, season) {
+  if ( !season ) return null;
+  const byName = group.states.find(s => same(s, season.name));
+  if ( byName ) return byName;
+  if ( !season.type ) return null;
+  const words = season.type === "autumn" ? ["autumn", "fall"] : [season.type];
+  return group.states.find(s => words.some(w => same(s, w))) ?? null;
+}
+
+let syncing = false;
+
+/**
+ * Hooks: calendaria.seasonChange, updateWorldTime, ready. The active GM moves every group that follows a calendar
+ * to that calendar's current season (which switches the scene on screen and the active scene straight away).
+ */
+export async function syncCalendar() {
+  if ( syncing || (game.users.activeGM !== game.user) ) return;
+  syncing = true;
+  try {
+    for ( const group of getGroups() ) {
+      if ( !group.follow ) continue;
+      const name = stateForSeason(group, calendarSeason(group.follow));
+      if ( name && !same(name, group.active) ) await setActive(group.id, name);
+    }
+  } finally {
+    syncing = false;
   }
 }
 

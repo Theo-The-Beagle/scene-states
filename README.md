@@ -59,6 +59,11 @@ in it, for example *Season*: `Spring, Summer, Autumn, Winter`. Then pick **Winte
 States are matched by name (any case), so call each scene's states the same. A level showing a state outside the
 group, such as *After the fireball*, is left alone until you switch it back to a season by hand. Scenes without a
 state of that name are left alone. A `*` in the drop-down marks a state the current scene doesn't have.
+**Follow the calendar season:** when adding or editing a group, set *Follow the calendar season* to **Calendaria**
+(picked by default when Calendaria is active) or **Foundry calendar**. Then, whenever the calendar's season changes,
+the group switches to the state with the same name, or the same kind of season (so a calendar's Autumn matches a
+state called Fall, and a custom-named spring season matches Spring). Its drop-down is then locked to the calendar.
+
 You can have several groups (Season, Time of day...). Macro: `game.modules.get("scene-states").api.setCampaign("Season", "Winter")`.
 
 ## Darkness for one level

@@ -12,7 +12,7 @@ import { PARTS, SCENE_BUCKET, t, esc } from "./constants.js";
 import { applyState, deleteState, getBuckets, getCurrent, getStates, moveState, renameState, saveState } from "./states.js";
 import { getLevelDarkness, setLevelDarkness } from "./darkness.js";
 import { SeeThroughPainter, hasMask } from "./seethrough.js";
-import { deleteGroup, getGroups, saveGroup, setActive } from "./campaign.js";
+import { calendarSources, deleteGroup, getGroups, saveGroup, setActive } from "./campaign.js";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 
@@ -141,10 +141,11 @@ export class SceneStatesApp extends ApplicationV2 {
       return `
         <div class="form-group ss-group" data-group-id="${g.id}">
           <label>${esc(g.name)}</label>
-          <select name="campaign" data-group-id="${g.id}">${opts}</select>
+          <select name="campaign" data-group-id="${g.id}" ${g.follow ? "disabled" : ""}>${opts}</select>
           <a data-action="editGroup" data-tooltip="${esc(t("Campaign.Edit"))}"><i class="fa-solid fa-pen"></i></a>
           <a data-action="deleteGroup" data-tooltip="${esc(t("Campaign.Delete"))}"><i class="fa-solid fa-trash"></i></a>
         </div>
+        ${g.follow ? `<p class="hint"><i class="fa-solid fa-calendar-days"></i> ${esc(t("Campaign.Following", { calendar: calendarSources()[g.follow] ?? g.follow }))}</p>` : ""}
         ${missing ? `<p class="hint">${esc(t("Campaign.Missing", { name: g.active }))}</p>` : ""}`;
     }).join("");
     const campaign = `
@@ -284,6 +285,13 @@ export class SceneStatesApp extends ApplicationV2 {
   static async #onEditGroup(event, target) {
     const id = target.closest("[data-group-id]")?.dataset.groupId;
     const group = id ? getGroups().find(g => g.id === id) : null;
+    // Follow a calendar's season: off, or one of the calendars this world has. A new group starts on Calendaria
+    // when it's active, since that's the usual reason to make a Season group.
+    const sources = calendarSources();
+    const follow = group ? (group.follow ?? "") : (sources.calendaria ? "calendaria" : "");
+    const followOpts = [`<option value="">${esc(t("Campaign.FollowOff"))}</option>`]
+      .concat(Object.entries(sources).map(([k, label]) => `<option value="${k}" ${follow === k ? "selected" : ""}>${esc(label)}</option>`))
+      .join("");
     const data = await DialogV2.input({
       window: { title: t(group ? "Campaign.Edit" : "Campaign.Add"), icon: "fa-solid fa-globe" },
       content: `
@@ -291,11 +299,13 @@ export class SceneStatesApp extends ApplicationV2 {
           <input type="text" name="name" value="${esc(group?.name ?? "")}" placeholder="${esc(t("Campaign.GroupNamePlaceholder"))}" autofocus></div>
         <div class="form-group"><label>${esc(t("Campaign.States"))}</label>
           <input type="text" name="states" value="${esc(group?.states.join(", ") ?? "")}" placeholder="${esc(t("Campaign.StatesPlaceholder"))}"></div>
-        <p class="hint">${esc(t("Campaign.StatesHint"))}</p>`,
+        <p class="hint">${esc(t("Campaign.StatesHint"))}</p>
+        <div class="form-group"><label>${esc(t("Campaign.Follow"))}</label><select name="follow">${followOpts}</select></div>
+        <p class="hint">${esc(t("Campaign.FollowHint"))}</p>`,
       ok: { label: t("Save"), icon: "fa-solid fa-floppy-disk" }
     });
     if ( !data || !data.states?.trim() ) return;
-    await saveGroup({ id, name: data.name, states: data.states });
+    await saveGroup({ id, name: data.name, states: data.states, follow: data.follow ?? "" });
     this.render();
   }
 

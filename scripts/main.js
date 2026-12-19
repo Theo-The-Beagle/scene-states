@@ -15,7 +15,7 @@ import { SceneStatesApp, refreshApp } from "./app.js";
 import { SeeThroughPainter } from "./seethrough.js";
 import { getLevelDarkness, onRegionChanged, setLevelDarkness } from "./darkness.js";
 import { applyState, getStates, saveState } from "./states.js";
-import { getGroups, onCanvasReady, onSceneActivated, setActive } from "./campaign.js";
+import { getGroups, onCanvasReady, onSceneActivated, setActive, syncCalendar } from "./campaign.js";
 
 /* -------------------------------------------- */
 /*  Settings                                    */
@@ -117,6 +117,14 @@ Hooks.on("getSceneContextOptions", (app, options) => {
 
 Hooks.on("canvasReady", onCanvasReady);
 Hooks.on("updateScene", onSceneActivated);
+// Campaign groups that follow a calendar: check the season when the game loads and whenever time moves on.
+Hooks.once("ready", syncCalendar);
+Hooks.on("calendaria.ready", syncCalendar);
+Hooks.on("calendaria.seasonChange", syncCalendar);
+Hooks.on("calendaria.calendarSwitched", syncCalendar);
+Hooks.on("updateWorldTime", () => {
+  if ( getGroups().some(g => g.follow) ) syncCalendar();
+});
 
 for ( const name of ["Region", "RegionBehavior"] ) {
   for ( const action of ["create", "update", "delete"] ) Hooks.on(`${action}${name}`, onRegionChanged);
